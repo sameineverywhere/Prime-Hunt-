@@ -48,11 +48,11 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 <tr><td>Record score</td><td id="rs"></td></tr>
 <tr><td>Record fewest remaining blocks</td><td id="rb"></td></tr>
 </table>
-<dialog id="who" aria-labelledby="wh"><h2 id="wh">Your nickname</h2><p>It will be visible to everyone in the ranking.</p>
+<dialog id="who" aria-labelledby="wh"><h2 id="wh">Your nickname</h2><p>It will be visible to everyone in the ranking and cannot be changed later.</p>
 <input id="nm" maxlength="16" autocomplete="off" aria-label="Nickname"><br><button class="b" id="go">Play</button></dialog>
 <dialog id="rank" aria-labelledby="rh"><h2 id="rh">Ranking</h2><div id="st"></div>
 <h3>Top 10 score</h3><ol id="r1"></ol><h3>Top 10 fewest remaining blocks</h3><ol id="r2"></ol>
-<button class="b" id="rc">Close</button><button class="b" id="cn">Change name</button></dialog>
+<button class="b" id="rc">Close</button></dialog>
 <dialog id="info" aria-labelledby="ih"><h2 id="ih">How to play</h2>
 <p><b>One-digit prime (2, 3, 5, 7):</b> tap the tile and wait 2 seconds. Every selection closes by itself after 2 seconds.</p>
 <p><b>Longer prime:</b> tap its first and last digits in the same row or column (read left to right or top to bottom, with no gaps in between).</p>
@@ -230,8 +230,7 @@ $('nm').onkeydown=e=>{if(e.key=='Enter')setName()};
 $('who').addEventListener('cancel',e=>{if(!player)e.preventDefault()});
 $('rk').onclick=ranking;
 $('rc').onclick=()=>$('rank').close();
-$('cn').onclick=()=>{$('rank').close();askName()};
 addEventListener('online',sync);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
-newGame();askName();sync();
+newGame();if(!player)askName();sync();
 </script></body></html>

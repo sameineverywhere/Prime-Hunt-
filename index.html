@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Prime Crush: Asal Avı</title>
+<meta name="claude:search" content="A Candy Crush style puzzle on an 8x8 board of digits: find distinct primes. Tap a one-digit prime, or the first and last digits of a longer one; it bursts and the tiles above fall.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#fff;--fg:#1d1d2b;--card:#efeefa;--chip:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14141f;--fg:#eee;--card:#23233a;--chip:#303050}}
+:root[data-theme="dark"]{--bg:#14141f;--fg:#eee;--card:#23233a;--chip:#303050}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:10px}
+h1{margin:2px 0;font-size:22px}
+table{width:min(94vw,440px);border-collapse:collapse;font-size:14px;margin:6px 0}
+td{padding:2px 6px}td+td{text-align:right;font-weight:800;font-size:17px}
+#wrap{position:relative;width:min(94vw,440px);background:var(--card);padding:6px;border-radius:14px;box-sizing:border-box}
+#board{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;user-select:none;touch-action:manipulation}
+.cell{aspect-ratio:1;padding:0;border:0;background:none;cursor:pointer;border-radius:50%;transition:transform .12s}
+.cell:disabled{cursor:default}
+.cell svg{width:100%;height:100%;display:block;filter:saturate(1.25) brightness(1.06) drop-shadow(1px 3px 2px rgba(0,0,0,.4))}
+.sel{transform:scale(1.14);filter:drop-shadow(0 0 6px #ffb703)}
+.wait{animation:wait 2s linear}
+@keyframes wait{from{box-shadow:0 0 0 6px #ffb703}to{box-shadow:0 0 0 0 #ffb703}}
+.pop{animation:pop 1.1s forwards}
+.fall{animation:fall .8s cubic-bezier(.3,1.3,.5,1)}
+@keyframes pop{35%{transform:scale(1.4);filter:brightness(2.2)}70%{transform:scale(1.2);filter:brightness(2.6);opacity:1}100%{transform:scale(0);opacity:0}}
+@keyframes fall{from{transform:translateY(calc(var(--d)*-105%))}to{transform:none}}
+#fx{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.banner{position:absolute;left:8%;right:8%;top:50%;transform:translateY(-50%);z-index:2;white-space:pre-line;text-align:center;color:#fff;font-size:26px;font-weight:900;line-height:1.3;padding:14px 8px;border-radius:18px;border:3px solid #fff;text-shadow:0 2px 4px rgba(0,0,0,.6);box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.p{position:absolute;width:9px;height:9px}
+.ring{position:absolute;width:20px;height:20px;border:3px solid;border-radius:50%}
+#msg{min-height:22px;margin:8px 0;font-weight:600;text-align:center}
+#list{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;width:min(94vw,440px)}
+.chip{background:var(--chip);border-radius:10px;padding:4px 9px;font-weight:700}
+.b{padding:8px 14px;border-radius:8px;border:0;background:#2a9d8f;color:#fff;font-size:15px;margin:8px 3px 0}
+dialog{max-width:min(90vw,420px);border:0;border-radius:14px;background:var(--bg);color:var(--fg);font-size:14px;line-height:1.5;padding:16px 18px}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+</style></head><body>
+<h1>Prime Hunt</h1>
+<div id="wrap"><div id="board"></div><div id="fx"></div></div>
+<div id="msg" aria-live="polite"></div>
+<div id="list"></div>
+<div><button class="b" id="nw">New game</button><button class="b" id="snd">Sound: on</button><button class="b" id="fin">Finish game</button><button class="b" id="how">How to play</button></div>
+<table>
+<tr><td>Digital length of distinct primes: p</td><td id="sp"></td></tr>
+<tr><td>Emirp ×2 / Palindrome ×3 bonus</td><td id="sb"></td></tr>
+<tr><td>Penalties</td><td id="sn"></td></tr>
+<tr><td>Remaining blocks: s</td><td id="ss"></td></tr>
+<tr><td>Score: p + bonus − penalties − s</td><td id="sd"></td></tr>
+<tr><td>Record score</td><td id="rs"></td></tr>
+<tr><td>Record fewest remaining blocks</td><td id="rb"></td></tr>
+</table>
+<dialog id="info" aria-labelledby="ih"><h2 id="ih">How to play</h2>
+<p><b>One-digit prime (2, 3, 5, 7):</b> tap the tile and wait 2 seconds. Every selection closes by itself after 2 seconds.</p>
+<p><b>Longer prime:</b> tap its first and last digits in the same row or column (read left to right or top to bottom, with no gaps in between).</p>
+<p>Each prime counts only once and scores its number of digits.</p>
+<p><b>Emirp</b> (a different prime when reversed, e.g. 13): ×2. <b>Palindromic prime</b> (same when reversed, e.g. 7 or 101): ×3.</p>
+<p>A selection of 2 or more digits that is not prime costs 1 point. Score = points − remaining blocks.</p>
+<p>Records are saved on this device when a game ends: highest score and fewest remaining blocks, separately.</p>
+<button class="b" id="shut">Close</button>
+<p><small>Game by Metin Sarıyar</small></p></dialog>
+<script>
+const N=8,POOL=[0,1,1,1,2,3,3,3,4,5,6,7,7,7,8,9,9,9];
+const COL=['#8c9eff','#ff1744','#ff8a00','#00d9a6','#2979ff','#b429ff','#ff2bb5','#ffc400','#00c8ff','#32d92b'];
+const $=id=>document.getElementById(id),B=$('board'),sleep=t=>new Promise(r=>setTimeout(r,t));
+const isP=n=>{if(n<2)return false;if(n%2==0)return n==2;for(let i=3;i*i<=n;i+=2)if(n%i==0)return false;return true};
+let g,found,p,bonus,pen,busy,over,sel,timer,snd=true,AC=null;
+const KEY='primehunt-records';let rec={score:null,blocks:null};
+try{rec=Object.assign(rec,JSON.parse(localStorage.getItem(KEY)))}catch(x){}
+/* palindrome: x3, emirp (reverse is a different prime): x2 */
+const mult=v=>{const r=+[...String(v)].reverse().join('');return r===v?3:isP(r)?2:1};
+function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(x){}}if(AC&&AC.state=='suspended')AC.resume();return AC}
+function tone(f,t,d,type,v,f2){const a=ac();if(!a||!snd)return;const o=a.createOscillator(),k=a.createGain(),T=a.currentTime+t;o.type=type||'sine';o.frequency.setValueAtTime(f,T);if(f2)o.frequency.exponentialRampToValueAtTime(f2,T+d);k.gain.setValueAtTime(v||.15,T);k.gain.exponentialRampToValueAtTime(.001,T+d);o.connect(k);k.connect(a.destination);o.start(T);o.stop(T+d+.02)}
+const NT=[523,587,659,784,880,988,1175,1318];
+const sPop=lv=>{const b=NT[Math.min(lv,7)];tone(b,0,.2,'triangle',.2,b*1.5);tone(b*1.5,.07,.22,'sine',.15);tone(b*2,.14,.32,'sine',.12);tone(140,0,.14,'square',.07,40)};
+const sSwap=()=>tone(330,0,.09,'square',.06,460);
+const sBad=()=>tone(190,0,.28,'sawtooth',.08,90);
+const sEnd=()=>[523,659,784,1047].forEach((f,i)=>tone(f,i*.16,.45,'triangle',.15));
+function shape(d){
+  /* face: base colour, then light (k>0) or shade (k<0) */
+  const F=(pts,k)=>`<polygon points="${pts}" fill="${COL[d]}"/><polygon points="${pts}" fill="${k>0?'#fff':'#000'}" fill-opacity="${k>0?k+.1:-k*.55}" stroke="#fff" stroke-opacity=".85" stroke-width="1" stroke-linejoin="round"/>`;
+  let b,x=50,y=66;
+  if(d==0){y=65;b=`<defs><radialGradient id="ball" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></radialGradient></defs><circle cx="50" cy="50" r="45" fill="${COL[d]}"/><circle cx="50" cy="50" r="45" fill="url(#ball)"/>`}
+  else if([2,3,5,7].includes(d)){y=64;b=F('28,8 4,36 30,36',.45)+F('28,8 30,36 50,8',.15)+F('50,8 30,36 70,36',.3)+F('50,8 70,36 72,8',.55)+F('72,8 96,36 70,36',-.05)+F('4,36 30,36 50,97',.1)+F('30,36 70,36 50,97',-.12)+F('70,36 96,36 50,97',-.4)}
+  else if(d%2==0){x=41;y=73;b=F('6,24 24,6 94,6 76,24',.4)+F('76,24 94,6 94,76 76,94',-.4)+F('6,24 76,24 76,94 6,94',0)}
+  else{x=41;y=83;b=F('40,16 60,4 98,80 78,94',-.4)+F('40,16 78,94 2,94',.05)+F('40,16 52,40 28,40',.3)}
+  /* glossy highlight and sparkle */
+  const [hx,hy]=d==0?[36,27]:[2,3,5,7].includes(d)?[33,25]:d%2==0?[25,37]:[33,56];
+  b+=`<ellipse cx="${hx}" cy="${hy}" rx="14" ry="7" transform="rotate(-35 ${hx} ${hy})" fill="#fff" opacity=".7"/><path d="M${hx+40} ${hy-10}q2 8 10 10q-8 2 -10 10q-2 -8 -10 -10q8 -2 10 -10z" fill="#fff"/>`;
+  return `<svg viewBox="0 0 100 100">${b}<text x="${x}" y="${y}" text-anchor="middle" font-size="40" font-weight="800" fill="#fff" stroke="#000" stroke-width="3" paint-order="stroke">${d}</text></svg>`;
+}
+const el=(r,c)=>B.children[r*N+c];
+function render(shift){
+  B.innerHTML='';
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    const e=document.createElement('button'),d=g[r][c];e.className='cell';
+    if(d===null){e.disabled=true;e.setAttribute('aria-label','empty')}
+    else{e.innerHTML=shape(d);e.setAttribute('aria-label',d);e.onclick=()=>tap(r,c);
+      if(shift&&shift[r*N+c]){e.style.setProperty('--d',shift[r*N+c]);e.classList.add('fall')}}
+    B.appendChild(e);
+  }
+}
+const score=s=>p+bonus-pen-s;
+function hud(){const s=g.flat().filter(d=>d!==null).length;$('sp').textContent=p;$('sb').textContent='+'+bonus;$('sn').textContent='−'+pen;$('ss').textContent=s;$('sd').textContent=score(s);$('rs').textContent=rec.score??'–';$('rb').textContent=rec.blocks??'–';return s}
+/* any undiscovered prime left in a row or column? */
+function anyLeft(){
+  for(let dir=0;dir<2;dir++)for(let i=0;i<N;i++){
+    const a=dir?g.map(r=>r[i]):g[i];
+    for(let s=0;s<N;s++){if(!a[s])continue;let v=0;
+      for(let e=s;e<N&&a[e]!==null;e++){v=v*10+a[e];if(!found.has(v)&&isP(v))return true}}
+  }
+  return false;
+}
+function end(text){
+  over=true;clearTimeout(timer);const s=hud(),t=score(s),news=[];render();sEnd();
+  if(rec.score===null||t>rec.score){rec.score=t;news.push('New score record!')}
+  if(rec.blocks===null||s<rec.blocks){rec.blocks=s;news.push('New block record!')}
+  try{localStorage.setItem(KEY,JSON.stringify(rec))}catch(x){}
+  hud();$('msg').textContent=`${text} Score = ${t}, remaining blocks = ${s}. ${news.join(' ')}`;
+}
+function burst(e,color){
+  const w=$('wrap').getBoundingClientRect(),b=e.getBoundingClientRect();
+  const x=b.left-w.left+b.width/2,y=b.top-w.top+b.height/2;
+  const add=(cls,css,kf,ms)=>{const n=document.createElement('div');n.className=cls;n.style.cssText=css;$('fx').appendChild(n);n.animate(kf,{duration:ms,easing:'cubic-bezier(.2,.8,.4,1)'}).onfinish=()=>n.remove()};
+  add('ring',`left:${x-10}px;top:${y-10}px;border-color:${color}`,[{transform:'scale(.5)',opacity:1},{transform:'scale(4)',opacity:0}],900);
+  for(let i=0;i<14;i++){const a=Math.random()*6.283,d=25+Math.random()*50;
+    add('p',`left:${x-4}px;top:${y-4}px;background:${i%3?color:'#fff'}`,[{transform:'translate(0,0) rotate(45deg)',opacity:1},{transform:`translate(${Math.cos(a)*d}px,${Math.sin(a)*d+18}px) rotate(${200+Math.random()*300}deg) scale(0)`,opacity:0}],1100+Math.random()*500)}
+}
+async function crush(cells,v){
+  busy=true;found.add(v);p+=cells.length;const m=mult(v);bonus+=cells.length*(m-1);
+  const chip=document.createElement('span');chip.className='chip';chip.textContent=v;$('list').appendChild(chip);
+  $('msg').textContent=`${v} is ${m==3?'a palindromic prime! ×3':m==2?'an emirp! ×2':'prime!'} +${cells.length*m}`;
+  sPop(found.size%8);
+  if(m>1){const n=document.createElement('div');n.className='banner';
+    n.style.background=m==3?'linear-gradient(135deg,#b429ff,#ff2bb5)':'linear-gradient(135deg,#ff1744,#ff8a00)';
+    n.textContent=`${v}\n${m==3?'Palindromic Prime ×3 !!':'Emirp ×2 !!'}`;$('fx').appendChild(n);
+    n.animate([{transform:'translateY(-50%) scale(.2)',opacity:0},{transform:'translateY(-50%) scale(1.12)',opacity:1,offset:.15},{transform:'translateY(-50%) scale(1)',opacity:1,offset:.8},{transform:'translateY(-90%) scale(1)',opacity:0}],2200).onfinish=()=>n.remove()}
+  cells.forEach(([r,c])=>{const e=el(r,c);e.classList.remove('sel','wait');e.classList.add('pop');burst(e,COL[g[r][c]]);g[r][c]=null});
+  await sleep(1300);
+  const shift={};
+  for(let c=0;c<N;c++){let w=N-1;
+    for(let r=N-1;r>=0;r--){const d=g[r][c];if(d===null)continue;
+      if(w!=r){g[w][c]=d;g[r][c]=null;shift[w*N+c]=w-r}w--}}
+  render(shift);hud();await sleep(1000);
+  busy=false;
+  if(!anyLeft())end('No primes left!');
+}
+function fail(text){sBad();$('msg').textContent=text;render()}
+function tap(r,c){
+  if(busy||over)return;
+  ac();clearTimeout(timer);
+  if(!sel){
+    sel=[r,c];el(r,c).classList.add('sel','wait');sSwap();
+    const d=g[r][c],single=[2,3,5,7].includes(d)&&!found.has(d);
+    $('msg').textContent=single?`${d} will burst on its own. For a longer number, tap the last digit.`:'First digit selected, tap the last digit.';
+    timer=setTimeout(()=>{sel=null;if(single)crush([[r,c]],d);else{render();$('msg').textContent='Selection cleared.'}},2000);
+    return;
+  }
+  const [a,b]=sel;sel=null;
+  if(a==r&&b==c){render();return}
+  if(a!=r&&b!=c)return fail('Pick two tiles in the same row or column.');
+  const cells=[],n=Math.abs(a-r)+Math.abs(b-c);
+  for(let i=0;i<=n;i++)cells.push(a==r?[r,Math.min(b,c)+i]:[Math.min(a,r)+i,c]);
+  const ds=cells.map(([y,x])=>g[y][x]);
+  if(ds.includes(null))return fail('There is a gap in between.');
+  const s=ds.join(''),v=+s;
+  if(ds[0]===0||!isP(v)){pen++;fail(`${s} is not prime. −1`);hud();return}
+  if(found.has(v))return fail(`${v} was already found, it does not count.`);
+  render();crush(cells,v);
+}
+function newGame(){
+  clearTimeout(timer);
+  g=Array.from({length:N},()=>Array.from({length:N},()=>POOL[Math.random()*POOL.length|0]));
+  found=new Set();p=bonus=pen=0;sel=null;busy=over=false;
+  $('list').innerHTML='';$('msg').textContent='Find a prime number.';render();hud();
+}
+$('nw').onclick=()=>{if(!busy)newGame()};
+$('fin').onclick=()=>{if(!busy&&!over){sel=null;end('Game over.')}};
+$('snd').onclick=()=>{snd=!snd;$('snd').textContent='Sound: '+(snd?'on':'off');sSwap()};
+$('how').onclick=()=>$('info').showModal();
+$('shut').onclick=()=>$('info').close();
+newGame();
+</script></body></html>

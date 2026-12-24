@@ -1,0 +1,44 @@
+PRIME HUNT - GITHUB'DA APK URETME (klasor yapisi YOK, her sey duz)
+
+Bu zip'te alt klasor yok. Tum dosyalar ayni seviyede, bu yuzden yukleme sirasinda
+"klasor yapisi bozuldu" sorunu yasanmaz:
+
+  index.html            -> oyun
+  capacitor.config.json
+  package.json
+  icon-only.png, icon-foreground.png, icon-background.png  -> uygulama simgesi
+  build-apk.yml         -> derleme tarifi (asagida nasil konulacagi var)
+  .github/workflows/build-apk.yml -> ayni dosya, dogru yerinde (gorunmezse 3. adima bak)
+
+ADIMLAR
+1) Zip'i bilgisayarda ac. GitHub'da repoyu ac: Add file > Upload files.
+   Zip'in ICINDEKI TUM dosyalari surukle (zip'in kendisini degil). Commit changes.
+
+2) Repo ana sayfasinda bu dosyalar gorunmeli:
+   index.html, capacitor.config.json, package.json, 3 adet icon-*.png, build-apk.yml
+
+3) Actions sekmesinde "Build APK" gorunmuyorsa .github klasoru yuklenmemistir.
+   Add file > Create new file de ve dosya adi alanina tam olarak sunu yaz:
+       .github/workflows/build-apk.yml
+   (".github/" yazinca klasor otomatik olusur.) Icerik olarak bilgisayardaki
+   build-apk.yml dosyasinin tamamini (Not Defteri ile ac, Ctrl+A, Ctrl+C) yapistir,
+   Commit changes de.
+   NOT: Actions'taki hazir "Android CI / Configure Java" sablonunu KULLANMA.
+   Dosya adi build-apk.yml.txt olmasin (Windows uzantiyi gizleyebilir).
+
+4) Actions > Build APK > Run workflow > Run workflow. "Queued" yazarsa biraz bekle.
+   5-8 dakika sonra yesil tik cikar. Kirmizi X ise isleme tikla, hata veren adimi bul.
+
+5) Yesil tikli isleme tikla > sayfanin en altinda "Artifacts" > prime-hunt-apk indir.
+   Zip'in icindeki app-debug.apk dosyasini telefona at ve kur
+   ("Bilinmeyen uygulamalari yukle" iznini ver).
+
+SORUN GIDERME
+- "Could not find the web assets directory ./www": Artik gerekmez, derleme www klasorunu
+  index.html'den kendisi olusturur. index.html'in repo ANA SAYFASINDA oldugundan emin ol.
+- "HATA: index.html bulunamadi": index.html alt klasore yuklenmis. Ana dizine tasi/tekrar yukle.
+- Oyunu guncellersen: repoda index.html dosyasini yenisiyle degistir (Upload files ile ayni
+  adla yukle), workflow yeniden derler.
+
+SIRALAMA (FIREBASE)
+Firebase konsolu > Realtime Database > Rules sekmesine firebase-rules.json icerigini yapistirip Publish de.

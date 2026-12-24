@@ -206,7 +206,7 @@ function sync(){
     }
   })().finally(()=>syncing=null));
 }
-async function top(query,sign,field){
+async function top10(query,sign,field){
   const r=await net(`${DB}.json?${query}`);if(!r.ok)throw 0;
   const seen=new Set();
   return Object.values(await r.json()||{}).sort((a,b)=>sign*(a[field]-b[field])||a.ts-b.ts)
@@ -218,7 +218,7 @@ async function ranking(){
   $('rank').showModal();show(load('ph-top',{score:[],blocks:[]}));$('st').textContent='Updating…';
   try{
     await sync();
-    const d={score:await top('orderBy=%22score%22&limitToLast=100',-1,'score'),blocks:await top('orderBy=%22blocks%22&limitToFirst=100',1,'blocks')};
+    const d={score:await top10('orderBy=%22score%22&limitToLast=100',-1,'score'),blocks:await top10('orderBy=%22blocks%22&limitToFirst=100',1,'blocks')};
     save('ph-top',d);show(d);const w=load('ph-queue',[]).length;
     $('st').textContent=w?`${w} result(s) waiting to be sent.`:'Up to date.';
   }catch(x){$('st').textContent='No connection. Showing the last saved ranking.'}

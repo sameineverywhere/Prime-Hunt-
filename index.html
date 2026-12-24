@@ -31,13 +31,14 @@ td{padding:2px 6px}td+td{text-align:right;font-weight:800;font-size:17px}
 .chip{background:var(--chip);border-radius:10px;padding:4px 9px;font-weight:700}
 .b{padding:8px 14px;border-radius:8px;border:0;background:#2a9d8f;color:#fff;font-size:15px;margin:8px 3px 0}
 dialog{max-width:min(90vw,420px);border:0;border-radius:14px;background:var(--bg);color:var(--fg);font-size:14px;line-height:1.5;padding:16px 18px}
+input{font-size:18px;padding:8px;width:100%;box-sizing:border-box}ol{padding-left:28px}li b{float:right}h3{margin:10px 0 0;font-size:15px}
 dialog::backdrop{background:rgba(0,0,0,.55)}
 </style></head><body>
 <h1>Prime Hunt</h1>
 <div id="wrap"><div id="board"></div><div id="fx"></div></div>
 <div id="msg" aria-live="polite"></div>
 <div id="list"></div>
-<div><button class="b" id="nw">New game</button><button class="b" id="snd">Sound: on</button><button class="b" id="fin">Finish game</button><button class="b" id="how">How to play</button></div>
+<div><button class="b" id="nw">New game</button><button class="b" id="snd">Sound: on</button><button class="b" id="fin">Finish game</button><button class="b" id="how">How to play</button><button class="b" id="rk">Ranking</button></div>
 <table>
 <tr><td>Digital length of distinct primes: p</td><td id="sp"></td></tr>
 <tr><td>Emirp ×2 / Palindrome ×3 bonus</td><td id="sb"></td></tr>
@@ -47,9 +48,15 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 <tr><td>Record score</td><td id="rs"></td></tr>
 <tr><td>Record fewest remaining blocks</td><td id="rb"></td></tr>
 </table>
+<dialog id="who" aria-labelledby="wh"><h2 id="wh">Your nickname</h2><p>It will be visible to everyone in the ranking.</p>
+<input id="nm" maxlength="16" autocomplete="off" aria-label="Nickname"><br><button class="b" id="go">Play</button></dialog>
+<dialog id="rank" aria-labelledby="rh"><h2 id="rh">Ranking</h2><div id="st"></div>
+<h3>Top 10 score</h3><ol id="r1"></ol><h3>Top 10 fewest remaining blocks</h3><ol id="r2"></ol>
+<button class="b" id="rc">Close</button><button class="b" id="cn">Change name</button></dialog>
 <dialog id="info" aria-labelledby="ih"><h2 id="ih">How to play</h2>
 <p><b>One-digit prime (2, 3, 5, 7):</b> tap the tile and wait 2 seconds. Every selection closes by itself after 2 seconds.</p>
 <p><b>Longer prime:</b> tap its first and last digits in the same row or column (read left to right or top to bottom, with no gaps in between).</p>
+<p>Finished games with at least one prime go to the online ranking. Use a nickname: everyone can see it.</p>
 <p>Each prime counts only once and scores its number of digits.</p>
 <p><b>Emirp</b> (a different prime when reversed, e.g. 13): ×2. <b>Palindromic prime</b> (same when reversed, e.g. 7 or 101): ×3.</p>
 <p>A selection of 2 or more digits that is not prime costs 1 point. Score = points − remaining blocks.</p>
@@ -113,6 +120,7 @@ function end(text){
   if(rec.score===null||t>rec.score){rec.score=t;news.push('New score record!')}
   if(rec.blocks===null||s<rec.blocks){rec.blocks=s;news.push('New block record!')}
   try{localStorage.setItem(KEY,JSON.stringify(rec))}catch(x){}
+  if(found.size)submit(t,s);
   hud();$('msg').textContent=`${text} Score = ${t}, remaining blocks = ${s}. ${news.join(' ')}`;
 }
 function burst(e,color){
@@ -176,5 +184,54 @@ $('fin').onclick=()=>{if(!busy&&!over){sel=null;end('Game over.')}};
 $('snd').onclick=()=>{snd=!snd;$('snd').textContent='Sound: '+(snd?'on':'off');sSwap()};
 $('how').onclick=()=>$('info').showModal();
 $('shut').onclick=()=>$('info').close();
-newGame();
+/* ---- online ranking (Firebase Realtime Database, REST) ---- */
+const DB='https://prime-hunt-295d7-default-rtdb.europe-west1.firebasedatabase.app/scores';
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(x){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(x){}};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+let pid=load('ph-pid',null);if(!pid){pid=uid();save('ph-pid',pid)}
+let player=load('ph-name','');
+function net(url,opt){const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);return fetch(url,Object.assign({signal:c.signal,cache:'no-store'},opt)).finally(()=>clearTimeout(t))}
+function submit(score,blocks){const q=load('ph-queue',[]);q.push({id:uid(),data:{name:player||'Player',pid,score,blocks,ts:{'.sv':'timestamp'}}});save('ph-queue',q);sync()}
+let syncing=null;
+function sync(){
+  return syncing||(syncing=(async()=>{
+    for(const it of load('ph-queue',[])){
+      try{
+        const url=`${DB}/${it.id}.json`;
+        let ok=(await net(url,{method:'PUT',body:JSON.stringify(it.data)})).ok;
+        if(!ok){const r=await net(url);ok=r.ok&&(await r.json())!==null} /* already saved earlier */
+        if(ok)save('ph-queue',load('ph-queue',[]).filter(x=>x.id!==it.id));
+      }catch(x){break}
+    }
+  })().finally(()=>syncing=null));
+}
+async function top(query,sign,field){
+  const r=await net(`${DB}.json?${query}`);if(!r.ok)throw 0;
+  const seen=new Set();
+  return Object.values(await r.json()||{}).sort((a,b)=>sign*(a[field]-b[field])||a.ts-b.ts)
+    .filter(e=>!seen.has(e.pid)&&seen.add(e.pid)).slice(0,10).map(e=>[e.name,e[field]]);
+}
+function list(id,rows){const o=$(id);o.innerHTML='';for(const [n,v] of rows){const li=document.createElement('li'),b=document.createElement('b');li.textContent=n;b.textContent=v;li.appendChild(b);o.appendChild(li)}}
+function show(d){list('r1',d.score);list('r2',d.blocks)}
+async function ranking(){
+  $('rank').showModal();show(load('ph-top',{score:[],blocks:[]}));$('st').textContent='Updating…';
+  try{
+    await sync();
+    const d={score:await top('orderBy=%22score%22&limitToLast=100',-1,'score'),blocks:await top('orderBy=%22blocks%22&limitToFirst=100',1,'blocks')};
+    save('ph-top',d);show(d);const w=load('ph-queue',[]).length;
+    $('st').textContent=w?`${w} result(s) waiting to be sent.`:'Up to date.';
+  }catch(x){$('st').textContent='No connection. Showing the last saved ranking.'}
+}
+function askName(){$('nm').value=player;$('who').showModal()}
+function setName(){const n=$('nm').value.trim();if(!n)return;player=n;save('ph-name',n);$('who').close()}
+$('go').onclick=()=>{ac();setName()};
+$('nm').onkeydown=e=>{if(e.key=='Enter')setName()};
+$('who').addEventListener('cancel',e=>{if(!player)e.preventDefault()});
+$('rk').onclick=ranking;
+$('rc').onclick=()=>$('rank').close();
+$('cn').onclick=()=>{$('rank').close();askName()};
+addEventListener('online',sync);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+newGame();askName();sync();
 </script></body></html>
